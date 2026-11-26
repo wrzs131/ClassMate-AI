@@ -445,3 +445,12 @@ cd fronted && npm run type-check && npm run build:h5 && npm run build:mp-weixin
 - 向量检索默认关闭（依赖本机二进制环境），关键词检索已覆盖演示所需
 - 小程序端需自行填写 appid；H5 端已验证构建与类型检查
 - 板书/公式以文本形式呈现（LaTeX 渲染暂未接入）
+
+------
+
+## 仓库访问统计
+
+> 数据由 GitHub Actions 每日自动采集（github-repo-stats），从 2026-11-11 起累计
+
+- 📊 [查看流量报表（views / clones 趋势图）](https://github.com/wrzs131/ClassMate-AI/blob/github-repo-stats/wrzs131/ClassMate-AI/latest-report/report.md)
+- 📄 [PDF 完整报表](https://github.com/wrzs131/ClassMate-AI/blob/github-repo-stats/wrzs131/ClassMate-AI/latest-report/report.pdf)
