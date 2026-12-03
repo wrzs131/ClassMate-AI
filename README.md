@@ -1,4 +1,4 @@
-![1](./fronted-UI/111.png)
+![1](./fronted-UI/222.png)
 
 # ClassMate AI 课堂助教平台
 
@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/uni_app-学生端-2B9939?style=flat-square" alt="uni-app"/>
   <img src="https://img.shields.io/badge/FastAPI-异步后端-05998B?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
   <img src="https://img.shields.io/badge/LangChain-1.x-1C3C3C?style=flat-square&logo=langchain&logoColor=white" alt="LangChain"/>
-  <img src="https://img.shields.io/badge/Chroma-向量检索-FF6B35?style=flat-square" alt="Chroma"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-pgvector_HNSW-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL pgvector"/>
   <img src="https://img.shields.io/badge/Qwen3_VL-32B-6F42C1?style=flat-square&logo=alibabacloud&logoColor=white" alt="Qwen3-VL"/>
   <img src="https://img.shields.io/badge/MCP-16个工具-000000?style=flat-square&logo=modelcontextprotocol&logoColor=white" alt="MCP"/>
   <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.13"/>
@@ -18,7 +18,7 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/wrzs131-classmate-ai-3fra7l?v=4eb185d4df53a47ada167b547680c57c)](https://m8ven.ai/mcp/wrzs131-classmate-ai-3fra7l?s=readme)
 
-面向中小学交互式课堂的多智能体 AI 助教平台：**Vue3 + Element Plus + uni-app + FastAPI + LangChain + Chroma + 硅基流动 Qwen3-VL + MCP工具**。
+面向中小学交互式课堂的多智能体 AI 助教平台：**Vue3 + Element Plus + uni-app + FastAPI + LangChain + PostgreSQL/pgvector + ECharts + Three.js + 硅基流动 Qwen3-VL + MCP工具**。
 以教师为中心，覆盖「课件辅助生成 → 课堂互动答疑 → 随堂测验批改 → 学情诊断」完整闭环。
 教师端内置 **MCP 工具助手**：用一句自然语言即可查询、新增、修改、删除课件 / 题库 / 课堂 / 学情数据。
 
@@ -48,6 +48,7 @@
 | 学情诊断    | 班级概览、知识点掌握条、错因分布、学生画像与最近作答明细、推荐练习 |
 | 知识库      | 知识空间管理、教材 / 试卷上传、参考试卷题导入、语义检索、题库来源与解析查看 |
 | AI 助手（MCP） | 独立标签页；开启「MCP 工具模式」后用一句话调用 16 个 MCP 工具：查询课件 / 课堂 / 题库 / 学情与班级报告，新建知识空间、导入真题、修改课件页、开课 / 关课、删除题目 / 文档 / 课件；删除需二次确认；历史对话按教师账号分组保存，可切换、可删除 |
+| 学情大屏 | 独立标签页；ECharts + Three.js 数据可视化大屏：成绩分布、答题趋势、知识点掌握率、错题排行、错因分布五类图表 + 3D 柱体阵列（地面网格 / 粒子 / GIS 风格连线），点击 3D 柱体联动过滤 2D 错题排行；SSE 实时刷新（轮询降级）；1920×1080 等比缩放 + 一键放大全屏 |
 
 ### 学生端（小程序 / H5）
 
@@ -68,7 +69,8 @@
 - 模型：LangChain `ChatOpenAI` / `OpenAIEmbeddings` → 硅基流动 OpenAI 兼容接口
   - 对话/图片识别：`Qwen/Qwen3-VL-32B-Instruct`（支持学生拍题上传，base64 识图）
   - 嵌入：`Qwen/Qwen3-Embedding-8B`（1024 维）
-- 检索：Chroma（`langchain_chroma`，按知识空间独立 collection）；**默认关闭**，自动降级为关键词 bigram 检索，功能不缺失
+- 检索：**PostgreSQL + pgvector 优先**（psycopg 3 驱动、`vector(1024)` 列 + HNSW `vector_cosine_ops` 余弦索引、KNN 检索）；Chroma 作为次级后端；两级向量后端均不可用时自动降级为关键词 bigram 检索，功能不缺失
+- 可视化：**ECharts**（成绩分布 / 答题趋势 / 掌握率 / 错题排行 / 错因分布）+ **Three.js**（3D 知识点柱体阵列、粒子动效、贝塞尔连线），封装 `BaseChart` / `MetricCard` / `Knowledge3D` 可复用组件，2D/3D 图表联动
 - 网页端：`web/`（**Vue3 + Vite + TypeScript + Element Plus** 教师工作台，全量注册 `el-*` 组件并覆盖主题变量）
 - 小程序端：`fronted/`（**uni-app（Vue3）+ uni-ui** 学生端，`pages.json` 配置 easycom，`uni-icons / uni-tag / uni-easyinput / uni-collapse / uni-load-more`；可编译 H5 / 微信小程序）
 - 实时：教师端 SSE（`/api/classroom/{id}/stream`）+ 学生端 5 秒轮询
@@ -95,7 +97,7 @@
 │   │   ├── seed.py          # 首次启动写入演示数据
 │   │   └── main.py
 │   ├── seed/                # 教材片段 + 44 道题（含 OCR 参考试卷题）
-│   ├── scripts/             # 自检与演示脚本（含 smoke_mcp.py）
+│   ├── scripts/             # 自检与演示脚本（含 smoke_mcp.py、check_pgvector.py）
 │   ├── tests/               # pytest 后端测试（23 项）
 │   ├── requirements.txt
 │   ├── run.py
@@ -123,6 +125,7 @@ python run.py
 
 - 服务地址：`http://127.0.0.1:8001`，接口文档：`http://127.0.0.1:8001/docs`
 - MCP 端点：`http://127.0.0.1:8001/mcp`（Streamable HTTP），教师端「AI 助手」页同进程调用；`/api/health` 会返回 `mcp` 字段
+- 向量检索（pgvector）：`docker run -d --name pgvector16 -e POSTGRES_PASSWORD=你的密码 -p 5433:5432 pgvector/pgvector:pg16`，`.env` 配置 `pg_dsn=postgresql://postgres:你的密码@localhost:5433/postgres`；未配置时自动回退关键词检索，功能不受影响
 - 首次启动会自动建表并写入演示数据：3 个知识空间、53 个检索片段、44 道题、演示账号
 - 演示账号：`teacher / demo123456`（王老师）、`student / demo123456`（小明）、`student2 / demo123456`（小红）
 - 重置数据：停止服务后删除 `backend/storage/app.db*`
@@ -264,6 +267,14 @@ RAG检索
 
 ![1](./fronted-UI/web/10.3.png)
 
+#### 学情大屏页（ECharts 2D 图表联动Three.js 3D 视图）
+
+![1](./fronted-UI/web/ECharts.png)
+
+可放大，点击 3D 柱体联动右侧「错题排行」2D 图表 按知识点过滤
+
+![1](./fronted-UI/web/Three.png)
+
 #### 小程序端（学生端）
 
 #### 登录页
@@ -371,6 +382,22 @@ L0 只给追问与类比，L1/L2 逐步给步骤，L3 才给最终结论与完�
 - **时间与数据**：工具返回前将毫秒时间戳统一格式化为北京时间，避免模型自行换算日期；提示词要求时间、人数、分数等数据必须直接引用工具结果
 - **历史对话**：`assistant_conversations` + `assistant_messages` 按教师账号隔离存储，支持会话切换与删除；离线（无 api_key）时降级为关键词直调查询工具
 
+### 7.7 学情可视化大屏
+
+- **数据层**：`GET /api/sessions/{id}/screen-stats`（仅教师）聚合答卷输出成绩分布直方图、答题趋势（单次得分率 + 累计平均）、错题排行（按正确率升序）、错因分布
+- **2D 图表**：ECharts 封装 `BaseChart`（init / setOption / resize / dispose 一体），5 张图表 + 5 个 `MetricCard` 指标卡 + 实时作答动态列表
+- **3D 视图**：Three.js 封装 `Knowledge3D`——知识点掌握率渲染为发光渐变柱体阵列（MeshStandardMaterial + emissive），配地面网格、上升粒子（AdditiveBlending）、贝塞尔连线到中央枢纽；Raycaster 点击拾取柱体后通过事件联动过滤 2D 错题排行
+- **实时刷新**：复用课堂 SSE 事件流，按 `seq` 增量判断、2 秒节流合并刷新，连接失败自动降级 15 秒轮询；右上角状态灯区分「实时推送中 / 轮询模式」
+- **大屏适配**：1920×1080 设计稿等比缩放（ResizeObserver + transform scale），「放大 ⛶」按钮进入全屏（原生 Fullscreen API + CSS fixed 兜底，Esc 退出）
+
+### 7.8 向量检索：PostgreSQL + pgvector
+
+- **后端选择**：`enable_vector=true` 且配置 `pg_dsn` 时走 pgvector（psycopg 3）；两者缺一时回退 Chroma；都不可用再降级关键词 bigram——三级兜底
+- **表结构**：`vector_chunks(chunk_id PK, space_id, document_id, kind, kp, content, metadata JSONB, embedding vector(1024))` + `USING hnsw (embedding vector_cosine_ops)` 索引；查询用 `embedding <=> %s::vector` 余弦距离 KNN
+- **写入**：上传 / 导题后按空间增量嵌入（已存在的 chunk_id 跳过），`ON CONFLICT DO UPDATE` 幂等写入
+- **删除同步**：删除文档 / 真题时按 `document_id` / `chunk_id` 同步清理向量表，与 SQLite 保持一致
+- **自检**：`python scripts/check_pgvector.py`（建表 → 真实嵌入写入 → KNN 检索 → 清理探针数据）
+
 ---
 
 ## 8. 数据来源与标注
@@ -390,7 +417,9 @@ L0 只给追问与类比，L1/L2 逐步给步骤，L3 才给最终结论与完�
 | `model_name` / `embedding_model` | 默认 `Qwen/Qwen3-VL-32B-Instruct` / `Qwen/Qwen3-Embedding-8B` |
 | `request_timeout` | 单次调用超时，整份课件 JSON 建议 240~300 秒 |
 | `use_llm` | `false` 时全部走确定性脚本（答辩断网也可用） |
-| `enable_vector` | Chroma 开关，默认 `false`；关闭时检索自动降级为关键词 bigram |
+| `enable_vector` | 向量检索总开关，默认 `false`；关闭时检索自动降级为关键词 bigram |
+| `pg_dsn` | PostgreSQL + pgvector 连接串（如 `postgresql://postgres:密码@localhost:5433/postgres`），配置后向量检索优先走 pgvector |
+| `pg_vector_dim` | 向量维度，默认 `1024`（需与 embedding_model 输出一致，Qwen3-Embedding-8B 为 1024） |
 | `host` / `port` | 默认 `0.0.0.0:8001` |
 
 ### 关于 Chroma 依赖
@@ -425,6 +454,7 @@ conda activate langchain1.2
 python -m pytest tests -q                     # 23 项：鉴权/备课/检索/课堂/测验/学情/判分/MCP
 python scripts\smoke_e2e.py                   # 离线端到端冒烟（输出 SMOKE OK）
 python scripts\smoke_mcp.py                   # MCP 冒烟：工具列举 → 建库 → 导题 → 查询 → 删除
+python scripts\check_pgvector.py              # pgvector 探针：建表/HNSW → 真实嵌入写入 → KNN 检索
 python scripts\live_check.py                  # 真实 uvicorn 进程联调（健康/登录/备课/开课/SSE）
 python scripts\check_llm.py                   # 真实模型 + 嵌入连通性
 python scripts\check_courseware_llm.py        # 真实模型生成整份课件
@@ -442,7 +472,7 @@ cd fronted && npm run type-check && npm run build:h5 && npm run build:mp-weixin
 
 ## 11. 已知限制
 
-- 向量检索默认关闭（依赖本机二进制环境），关键词检索已覆盖演示所需
+- 向量检索依赖 pgvector（Docker 一键启动）或 Chroma（Windows 二进制兼容问题），均未启用时自动降级为关键词检索，已覆盖演示所需
 - 小程序端需自行填写 appid；H5 端已验证构建与类型检查
 - 板书/公式以文本形式呈现（LaTeX 渲染暂未接入）
 

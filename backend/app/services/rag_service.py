@@ -1,4 +1,4 @@
-"""知识空间、文档解析、Chroma 检索与关键词兜底。"""
+"""知识空间、文档解析、pgvector/Chroma 检索与关键词兜底。"""
 from __future__ import annotations
 
 import json
@@ -39,6 +39,27 @@ def _chroma_class():
         _CHROMA_CLASS = None
         print(f"[RAG] 向量依赖不可用，使用关键词检索: {exc}", file=sys.stderr)
     return _CHROMA_CLASS
+
+
+# —— PostgreSQL + pgvector 后端（优先于 Chroma；psycopg 3 驱动 + HNSW 余弦索引）——
+_PG_DEPS_OK: bool | None = None
+
+
+def _pg_ready() -> bool:
+    """依赖探测只做一次：enable_vector + pg_dsn + psycopg/pgvector 包可用。"""
+    global _PG_DEPS_OK
+    if _PG_DEPS_OK is not None:
+        return _PG_DEPS_OK
+    _PG_DEPS_OK = False
+    if settings.enable_vector and settings.pg_dsn:
+        try:
+            import psycopg  # noqa: F401
+            from pgvector.psycopg import register_vector  # noqa: F401
+
+            _PG_DEPS_OK = True
+        except Exception as exc:  # pragma: no cover
+            print(f"[RAG] pgvector 依赖不可用，回退 Chroma/关键词: {exc}", file=sys.stderr)
+    return _PG_DEPS_OK
 
 
 def _read_text(path: Path) -> str:
@@ -93,6 +114,140 @@ def _bigrams(text: str) -> set[str]:
 
 
 class RagService:
+    # ---------- pgvector 后端 ----------
+
+    def _pg_connect(self):
+        import psycopg
+        from pgvector.psycopg import register_vector
+
+        conn = psycopg.connect(settings.pg_dsn, autocommit=True, connect_timeout=5)
+        register_vector(conn)
+        return conn
+
+    def _pg_ensure(self, conn) -> bool:
+        """建表 + HNSW 索引（vector_cosine_ops）；扩展缺失/维度不符时返回 False 走兜底。"""
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS vector_chunks ("
+                "chunk_id TEXT PRIMARY KEY, space_id TEXT NOT NULL, document_id TEXT DEFAULT '', "
+                "kind TEXT DEFAULT '', kp TEXT DEFAULT '', content TEXT, metadata JSONB DEFAULT '{}'::jsonb, "
+                f"embedding vector({settings.pg_vector_dim}))"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_vector_chunks_hnsw "
+                "ON vector_chunks USING hnsw (embedding vector_cosine_ops)"
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_vector_chunks_space ON vector_chunks (space_id)")
+            return True
+        except Exception as exc:
+            print(f"[RAG] pgvector 建表失败（扩展缺失或维度不符）: {exc}", file=sys.stderr)
+            return False
+
+    def _pg_embed_space(self, space_id: str) -> None:
+        embeddings = llm.embeddings()
+        if embeddings is None:
+            return
+        conn = self._pg_connect()
+        try:
+            if not self._pg_ensure(conn):
+                return
+            rows = db.query("SELECT id, document_id, content, metadata FROM chunks WHERE space_id=?", (space_id,))
+            if not rows:
+                return
+            existing = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT chunk_id FROM vector_chunks WHERE space_id=%s", (space_id,)
+                ).fetchall()
+            }
+            todo = [row for row in rows if row["id"] not in existing]
+            if not todo:
+                return
+            vectors = embeddings.embed_documents([row["content"] for row in todo])
+            for row, vec in zip(todo, vectors):
+                meta = loads(row["metadata"], {})
+                conn.execute(
+                    "INSERT INTO vector_chunks(chunk_id, space_id, document_id, kind, kp, content, metadata, embedding) "
+                    "VALUES(%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT (chunk_id) DO UPDATE SET embedding=EXCLUDED.embedding, "
+                    "content=EXCLUDED.content, metadata=EXCLUDED.metadata",
+                    (
+                        row["id"],
+                        space_id,
+                        row["document_id"] or "",
+                        str(meta.get("kind", "")),
+                        str(meta.get("kp", "")),
+                        row["content"],
+                        dumps(meta),
+                        [float(x) for x in vec],
+                    ),
+                )
+        finally:
+            conn.close()
+
+    def _pg_search(self, query: str, spaces: list[dict], kp: str | None, top_k: int) -> list[dict]:
+        embeddings = llm.embeddings()
+        if embeddings is None:
+            return []
+        conn = self._pg_connect()
+        try:
+            if not self._pg_ensure(conn):
+                return []
+            qvec = [float(x) for x in embeddings.embed_query(query)]
+            sql = (
+                "SELECT chunk_id, space_id, kind, kp, content, metadata, embedding <=> %s::vector AS distance "
+                "FROM vector_chunks WHERE space_id = ANY(%s)"
+            )
+            params: list[Any] = [qvec, [s["id"] for s in spaces] or [""]]
+            if kp:
+                sql += " AND (kp LIKE %s OR content LIKE %s)"
+                params.extend([f"%{kp}%", f"%{kp}%"])
+            sql += " ORDER BY distance LIMIT %s"
+            params.append(max(top_k * 3, 8))
+            hits: list[dict] = []
+            for cid, _space_id, kind, _kp, content, meta, dist in conn.execute(sql, params).fetchall():
+                meta = meta or {}
+                hits.append(
+                    {
+                        "chunk_id": cid,
+                        "content": content,
+                        "score": round(float(1 - float(dist)), 4),
+                        "source": meta.get("source", ""),
+                        "kind": kind or meta.get("kind", ""),
+                        "metadata": meta,
+                    }
+                )
+            return hits
+        finally:
+            conn.close()
+
+    def pg_delete_document(self, document_id: str) -> None:
+        """尽力清理 pgvector 中已删除文档的分块（失败不影响主流程）。"""
+        if not (settings.enable_vector and settings.pg_dsn and _pg_ready()):
+            return
+        try:
+            conn = self._pg_connect()
+            try:
+                conn.execute("DELETE FROM vector_chunks WHERE document_id=%s", (document_id,))
+            finally:
+                conn.close()
+        except Exception as exc:
+            print(f"[RAG] pgvector 分块清理失败（可重新索引重建）: {exc}", file=sys.stderr)
+
+    def pg_delete_chunk_ids(self, chunk_ids: list[str]) -> None:
+        """按 chunk_id 清理（用于删除真题 examchunk_*）。"""
+        if not (chunk_ids and settings.enable_vector and settings.pg_dsn and _pg_ready()):
+            return
+        try:
+            conn = self._pg_connect()
+            try:
+                conn.execute("DELETE FROM vector_chunks WHERE chunk_id = ANY(%s)", (chunk_ids,))
+            finally:
+                conn.close()
+        except Exception as exc:
+            print(f"[RAG] pgvector 分块清理失败: {exc}", file=sys.stderr)
+
+    # ---------- 知识空间 / 文档 ----------
     def list_spaces(self, kind: Optional[str] = None) -> list[dict]:
         if kind:
             return db.query("SELECT * FROM knowledge_spaces WHERE kind=? ORDER BY created_at", (kind,))
@@ -117,6 +272,7 @@ class RagService:
             raise ValueError("文档不存在")
         db.execute("DELETE FROM chunks WHERE document_id=?", (document_id,))
         db.execute("DELETE FROM documents WHERE id=?", (document_id,))
+        self.pg_delete_document(document_id)
         path = doc.get("file_path") or ""
         if path:
             try:
@@ -239,6 +395,10 @@ class RagService:
         )
 
     def _embed_space(self, space_id: str) -> None:
+        # pgvector 优先（enable_vector + pg_dsn 均开启时）
+        if settings.enable_vector and settings.pg_dsn and _pg_ready():
+            self._pg_embed_space(space_id)
+            return
         collection = self._collection(space_id)
         if collection is None:
             return
@@ -287,7 +447,15 @@ class RagService:
             spaces = [s for s in spaces if s["kind"] == kind]
 
         hits: list[dict] = []
-        if settings.enable_vector and _chroma_class() is not None and llm.embeddings() is not None:
+        pg_used = False
+        if settings.enable_vector and settings.pg_dsn and _pg_ready() and llm.embeddings() is not None:
+            try:
+                hits = self._pg_search(query, spaces, kp, top_k)
+                pg_used = bool(hits)
+            except Exception as exc:
+                print(f"[RAG] pgvector 检索失败，回退: {exc}", file=sys.stderr)
+                pg_used = True  # pg 后端已启用但失败，避免再走 Chroma 双重报错
+        if not pg_used and settings.enable_vector and _chroma_class() is not None and llm.embeddings() is not None:
             for space in spaces:
                 try:
                     collection = self._collection(space["id"])

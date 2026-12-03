@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from ..security import current_user
 from ..services.diagnosis_service import diagnosis_service
+from ..services.quiz_service import quiz_service
 
 router = APIRouter(tags=["diagnosis"])
 
@@ -26,3 +27,14 @@ def class_report(session_id: str, user: dict = Depends(current_user)):
     if user.get("role") != "teacher":
         raise HTTPException(status_code=403, detail="需要教师权限")
     return diagnosis_service.class_report(session_id)
+
+
+@router.get("/sessions/{session_id}/screen-stats")
+def screen_stats(session_id: str, user: dict = Depends(current_user)):
+    """学情大屏聚合数据：成绩分布 / 答题趋势 / 错题排行。"""
+    if user.get("role") != "teacher":
+        raise HTTPException(status_code=403, detail="需要教师权限")
+    try:
+        return quiz_service.screen_stats(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

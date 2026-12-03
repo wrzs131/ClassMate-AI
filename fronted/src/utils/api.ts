@@ -122,10 +122,12 @@ export const api = {
   join: (classCode: string) => request("/classroom/join", { method: "POST", data: { class_code: classCode } }),
   leave: (sessionId: string) => request(`/classroom/${sessionId}/leave`, { method: "POST" }),
   state: (sessionId: string) => request(`/classroom/${sessionId}/state`),
+  // 拍照提问走 Qwen3-VL 识图 + 提示生成，常超 60s；与交卷一样放宽到 180s
   ask: (sessionId: string, question: string, imageBase64?: string) =>
     request(`/classroom/${sessionId}/ask`, {
       method: "POST",
       data: { question, image_base64: imageBase64 || null },
+      timeout: 180000,
     }),
 
   quiz: (quizId: string) => request(`/quiz/${quizId}`),

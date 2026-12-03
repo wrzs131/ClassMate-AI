@@ -39,6 +39,10 @@ class Settings:
     # Chroma 向量检索：需要 numpy<2 与 chromadb 0.5.x 的二进制组合；
     # 默认关闭，检索自动降级为关键词 bigram，避免底层崩溃拖垮服务。
     enable_vector: bool = _bool("enable_vector", False)
+    # PostgreSQL + pgvector：优先级高于 Chroma。格式：
+    # postgresql://postgres:密码@主机:端口/库名（容器示例端口 5433）。留空则回退 Chroma。
+    pg_dsn: str = os.getenv("pg_dsn", "")
+    pg_vector_dim: int = int(os.getenv("pg_vector_dim", "1024"))
     host: str = os.getenv("host", "0.0.0.0")
     port: int = int(os.getenv("port", "8001"))
 

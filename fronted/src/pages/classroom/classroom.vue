@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onHide, onShow, onUnload } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
-import { api, getJoined, readImageBase64, requireLogin, setJoined } from "../../utils/api";
+import { api, getJoined, getUser, readImageBase64, requireLogin, setJoined } from "../../utils/api";
 
 const state = ref<any>(null);
 const joined = ref<any>(null);
@@ -11,6 +11,8 @@ const asking = ref(false);
 const question = ref("");
 const pickedImage = ref("");
 const askResult = ref<any>(null);
+// 提问超时后转「后台等待」：轮询到自己的 assistant_answer 事件再自动补回提示区
+let pendingAsk: { minSeq: number } | null = null;
 let timer: any = null;
 
 const slide = computed(() => state.value?.current_slide || null);
@@ -51,6 +53,7 @@ async function load() {
         lesson_title: state.value.lesson?.title,
       });
     }
+    checkPendingAnswer();
   } catch (err: any) {
     error.value = err?.message || "课堂信息加载失败";
     // 学生已退出课堂（或在别处退班）后后端会拒绝访问，这里直接清理本地状态并返回首页
@@ -92,6 +95,21 @@ async function chooseImage() {
   }
 }
 
+/** 轮询中检查：上次超时的提问是否已被后端完成（自己的 assistant_answer 事件）。 */
+function checkPendingAnswer() {
+  if (!pendingAsk || !state.value) return;
+  const meId = joined.value?.student_id || String(getUser()?.id || "");
+  const mine = (state.value.events || []).filter(
+    (e: any) => e.type === "assistant_answer" && e.payload?.student_id === meId && e.seq > pendingAsk!.minSeq
+  );
+  if (mine.length) {
+    const ev = mine[mine.length - 1];
+    askResult.value = { hint_level: ev.payload.hint_level ?? 0, reply: ev.payload.reply };
+    pendingAsk = null;
+    uni.showToast({ title: "助教的回答已同步", icon: "none" });
+  }
+}
+
 async function ask() {
   if (!joined.value?.id) return;
   if (!question.value.trim() && !pickedImage.value) {
@@ -99,6 +117,8 @@ async function ask() {
     return;
   }
   asking.value = true;
+  // 记录提问前最新事件 seq：超时后据此在轮询里识别自己的回答
+  const minSeq = Number((state.value?.events || []).slice(-1)[0]?.seq || 0);
   try {
     let base64 = "";
     if (pickedImage.value) {
@@ -114,7 +134,14 @@ async function ask() {
     pickedImage.value = "";
     load();
   } catch (err: any) {
-    uni.showModal({ title: "提问失败", content: err?.message || "请稍后重试", showCancel: false });
+    const msg = String(err?.message || "");
+    if (msg.includes("timeout") || msg.includes("超时")) {
+      // 后端其实还在继续算，提示区先不动，轮询到结果后自动补回
+      pendingAsk = { minSeq };
+      uni.showToast({ title: "助教还在思考，回答稍后自动同步", icon: "none", duration: 3000 });
+    } else {
+      uni.showModal({ title: "提问失败", content: msg || "请稍后重试", showCancel: false });
+    }
   } finally {
     asking.value = false;
   }

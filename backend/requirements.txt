@@ -24,6 +24,11 @@ langchain-chroma>=1.1.0
 chromadb>=1.5.9
 numpy>=2.1
 
+# —— PostgreSQL + pgvector（优先于 Chroma 的向量后端）——
+# .env 里配置 pg_dsn 后生效；HNSW 索引 + 余弦距离；自检：python scripts/check_pgvector.py
+psycopg[binary]>=3.2
+pgvector>=0.3.6
+
 # —— MCP（AI 助手工具模式）——
 # Server 与 Client 同进程：FastMCP 挂在 FastAPI 的 /mcp 上，页面里的助手通过 MCP Client 调用
 fastmcp>=3.2.0

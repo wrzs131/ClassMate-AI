@@ -141,4 +141,10 @@ def delete_item(item_id: str) -> dict:
         raise ValueError(f"该题目已被 {used} 次随堂测验引用，不能删除")
     db.execute("DELETE FROM chunks WHERE id=?", (f"examchunk_{item_id}",))
     db.execute("DELETE FROM exam_items WHERE id=?", (item_id,))
+    try:  # pgvector 中的同 id 分块尽力清理（未启用时为空操作）
+        from .rag_service import rag_service
+
+        rag_service.pg_delete_chunk_ids([f"examchunk_{item_id}"])
+    except Exception:
+        pass
     return item

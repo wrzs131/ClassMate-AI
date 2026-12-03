@@ -448,5 +448,57 @@ class QuizService:
             ],
         }
 
+    def screen_stats(self, session_id: str) -> dict:
+        """可视化大屏聚合数据：成绩分布、答题趋势、错题排行。"""
+        session = db.query_one("SELECT * FROM classroom_sessions WHERE id=?", (session_id,))
+        if not session:
+            raise ValueError("课堂不存在")
+        rows = db.query(
+            "SELECT qa.score, qa.max_score, qa.created_at, qa.report, u.nickname FROM quiz_attempts qa "
+            "JOIN users u ON u.id=qa.student_id "
+            "WHERE qa.status='graded' AND qa.quiz_id IN (SELECT id FROM quizzes WHERE session_id=?) "
+            "ORDER BY qa.created_at ASC",
+            (session_id,),
+        )
+        buckets = [0, 0, 0, 0, 0]  # <60 / 60~69 / 70~79 / 80~89 / 90~100
+        trend: list[dict] = []
+        total = 0.0
+        for row in rows:
+            report = loads(row["report"], {})
+            percent = float(report.get("percent", 0) or 0)
+            total += percent
+            count = len(trend) + 1
+            trend.append(
+                {
+                    "student": row["nickname"],
+                    "percent": round(percent, 1),
+                    "score": row["score"],
+                    "max_score": row["max_score"],
+                    "running_avg": round(total / count, 1),
+                    "created_at": row["created_at"],
+                }
+            )
+            if percent < 60:
+                buckets[0] += 1
+            elif percent < 70:
+                buckets[1] += 1
+            elif percent < 80:
+                buckets[2] += 1
+            elif percent < 90:
+                buckets[3] += 1
+            else:
+                buckets[4] += 1
+        wrong_items: list[dict] = []
+        for quiz in db.query("SELECT id FROM quizzes WHERE session_id=?", (session_id,)):
+            wrong_items.extend(self.quiz_stats(quiz["id"])["per_item"])
+        wrong_items.sort(key=lambda x: (x["correct_rate"], -x["answered"]))
+        return {
+            "session_id": session_id,
+            "class_code": session["class_code"],
+            "distribution": {"labels": ["<60", "60~69", "70~79", "80~89", "90~100"], "counts": buckets},
+            "trend": trend,
+            "wrong_items": wrong_items[:8],
+        }
+
 
 quiz_service = QuizService()

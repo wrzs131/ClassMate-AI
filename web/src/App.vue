@@ -7,8 +7,9 @@ import ClassroomView from "./views/ClassroomView.vue";
 import AnalyticsView from "./views/AnalyticsView.vue";
 import KnowledgeView from "./views/KnowledgeView.vue";
 import AssistantView from "./views/AssistantView.vue";
+import ScreenView from "./views/ScreenView.vue";
 
-const tab = ref<"courseware" | "classroom" | "analytics" | "knowledge" | "assistant">("courseware");
+const tab = ref<"courseware" | "classroom" | "analytics" | "knowledge" | "assistant" | "screen">("courseware");
 
 const tabs = [
   { key: "courseware", label: "备课工作台", hint: "课件生成" },
@@ -16,6 +17,7 @@ const tabs = [
   { key: "analytics", label: "学情诊断", hint: "掌握度 / 错因" },
   { key: "knowledge", label: "知识库", hint: "教材 / 真题" },
   { key: "assistant", label: "AI 助手", hint: "MCP 工具" },
+  { key: "screen", label: "学情大屏", hint: "ECharts" },
 ] as const;
 
 const current = computed(() => {
@@ -28,6 +30,8 @@ const current = computed(() => {
       return KnowledgeView;
     case "assistant":
       return AssistantView;
+    case "screen":
+      return ScreenView;
     default:
       return CoursewareView;
   }

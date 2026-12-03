@@ -301,6 +301,7 @@ class ClassroomService:
                 "student_id": student_id,
                 "nickname": student["nickname"] if student else "学生",
                 "question": effective_question,
+                "hint_level": hint_level,
                 "reply": reply.model_dump(),
             },
         )

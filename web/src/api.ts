@@ -89,6 +89,7 @@ export const api = {
   closeSession: (sessionId: string) => request(`/classroom/${sessionId}/close`, { method: "POST" }),
   dashboard: (sessionId: string) => request(`/classroom/${sessionId}/dashboard`),
   classReport: (sessionId: string) => request(`/sessions/${sessionId}/class-report`),
+  screenStats: (sessionId: string) => request(`/sessions/${sessionId}/screen-stats`),
   studentDiagnosis: (studentId: string) => request(`/students/${studentId}/diagnosis`),
   quizStats: (quizId: string) => request(`/quiz/${quizId}/stats`),
 
