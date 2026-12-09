@@ -22,6 +22,7 @@ let group: THREE.Group | null = null;
 let particles: THREE.Points | null = null;
 let raf = 0;
 let resizeObserver: ResizeObserver | null = null;
+let autoRotateTimer: number | null = null;
 const barMeshes: THREE.Mesh[] = [];
 const BAR_H = 8; // value=100 对应的高度
 const COLORS = ["#1d4ed8", "#0ea5e9", "#38bdf8", "#34d399"]; // 低 → 高
@@ -211,6 +212,23 @@ function init() {
   controls.maxDistance = 32;
   controls.target.set(0, 3, 0);
 
+  // 用户拖动时暂停自动旋转，避免与手势“打架”（表现为拖不动/划不了）；
+  // 停止交互 4 秒后恢复自动旋转
+  controls.addEventListener("start", () => {
+    if (!controls) return;
+    controls.autoRotate = false;
+    if (autoRotateTimer) {
+      window.clearTimeout(autoRotateTimer);
+      autoRotateTimer = null;
+    }
+  });
+  controls.addEventListener("end", () => {
+    if (autoRotateTimer) window.clearTimeout(autoRotateTimer);
+    autoRotateTimer = window.setTimeout(() => {
+      if (controls) controls.autoRotate = true;
+    }, 4000);
+  });
+
   scene.add(new THREE.AmbientLight(0x9fc7ff, 0.7));
   const dir = new THREE.DirectionalLight(0xffffff, 1.1);
   dir.position.set(8, 14, 6);
@@ -240,7 +258,9 @@ function resize() {
   const width = container.clientWidth;
   const height = container.clientHeight;
   if (!width || !height) return;
-  renderer.setSize(width, height, false);
+  // 默认 updateStyle=true：同步设置 canvas 的 CSS 尺寸，避免高 DPR 设备上
+  // canvas 按属性尺寸溢出容器，导致场景中心偏到可视区域右下角
+  renderer.setSize(width, height);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
@@ -250,6 +270,10 @@ function dispose() {
   raf = 0;
   resizeObserver?.disconnect();
   resizeObserver = null;
+  if (autoRotateTimer) {
+    window.clearTimeout(autoRotateTimer);
+    autoRotateTimer = null;
+  }
   if (renderer) {
     renderer.domElement.removeEventListener("click", onClick);
     renderer.domElement.removeEventListener("pointermove", onMove);
