@@ -702,4 +702,37 @@ async function handleReply(res: any, content: string, snapshot: any[]) {
   color: #6b7a90;
   margin-right: 2px;
 }
+
+/* ---------- 移动端适配：窄屏时侧栏下移、聊天区按视口取高，保证输入框可见 ---------- */
+@media (max-width: 900px) {
+  .assistant-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .head-actions {
+    justify-content: space-between;
+  }
+
+  .assistant-body {
+    flex-direction: column;
+    min-height: 0;
+    gap: 12px;
+  }
+
+  .side {
+    width: 100%;
+  }
+
+  /* 聊天区高度按视口计算，为底部输入框留出可视空间 */
+  .chat-scroll {
+    max-height: 52vh;
+    padding: 14px;
+  }
+
+  .bubble {
+    max-width: 92%;
+  }
+}
 </style>
