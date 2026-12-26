@@ -16,6 +16,26 @@ let pendingAsk: { minSeq: number } | null = null;
 let timer: any = null;
 
 const slide = computed(() => state.value?.current_slide || null);
+/** 长知识点拆成两行放进右侧蓝色大胶囊（按最接近中点的逗号断行，平局取靠后逗号）；短知识点仍用普通小标签。 */
+const kpLines = computed(() => {
+  const kp = String(slide.value?.kp || "");
+  if (!kp || kp.length <= 8) return [kp];
+  const parts = kp.split("，");
+  if (parts.length < 2) return [kp];
+  const total = kp.length;
+  let acc = 0;
+  let best = -1;
+  let bestDiff = Infinity;
+  for (let i = 0; i < parts.length - 1; i++) {
+    acc += parts[i].length + 1;
+    const diff = Math.abs(acc - total / 2);
+    if (diff <= bestDiff) {
+      bestDiff = diff;
+      best = acc;
+    }
+  }
+  return [kp.slice(0, best), kp.slice(best)];
+});
 const script = computed(() => slide.value?.script || {});
 const latestQuiz = computed(() => state.value?.latest_quiz || null);
 const finished = computed(() => state.value?.session?.status === "finished");
@@ -253,9 +273,21 @@ function eventText(e: any): string {
     </view>
 
     <view v-if="slide" class="card">
-      <view class="card-title">
-        <text>{{ slide.title }}</text>
-        <uni-tag :text="slide.kp" type="primary" size="small" circle />
+      <view class="card-title slide-head">
+        <text class="slide-title">{{ slide.title }}</text>
+        <view
+          v-if="kpLines.length > 1"
+          class="rule-pill"
+          style="flex-shrink: 0; max-width: 58%; margin-left: 14rpx; background: #3d7eff; border-radius: 999rpx; padding: 12rpx 28rpx; text-align: center"
+        >
+          <text
+            v-for="(line, i) in kpLines"
+            :key="i"
+            class="rule-line"
+            style="display: block; font-size: 29rpx; font-weight: 700; line-height: 1.45; color: #ffffff; letter-spacing: 1rpx"
+          >{{ line }}</text>
+        </view>
+        <uni-tag v-else :text="slide.kp" type="primary" size="small" circle />
       </view>
       <text class="label">本页要点</text>
       <text v-for="(b, i) in slide.bullets || []" :key="i" class="bullet">· {{ b }}</text>
@@ -407,6 +439,40 @@ function eventText(e: any): string {
 
 .event:last-child {
   border-bottom: none;
+}
+
+/* 课件标题行：标题（含冒号，保持原样）居左，长知识点文字变成右侧蓝色大胶囊 */
+.slide-head {
+  align-items: center;
+}
+
+.card-title .slide-head .slide-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #16233a;
+}
+
+/* 蓝色大胶囊：椭圆边框住两行居中白色粗体文字（紧凑版，与左侧标题字号接近） */
+.card-title .slide-head .rule-pill {
+  flex-shrink: 0;
+  max-width: 58%;
+  margin-left: 14rpx;
+  background: #3d7eff;
+  border-radius: 999rpx;
+  padding: 12rpx 28rpx;
+  text-align: center;
+}
+
+.card-title .slide-head .rule-line {
+  display: block;
+  font-size: 29rpx;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #ffffff;
+  letter-spacing: 1rpx;
 }
 
 .event-text {
